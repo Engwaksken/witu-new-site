@@ -102,6 +102,14 @@ $meta_description = !empty($post['excerpt'])
 
 $body_class = 'single-blog-post';
 
+// Posts designed in the admin post builder can ask for the wide layout.
+$is_builder_post = !empty($post['builder_json']);
+$is_wide_post = false;
+if ($is_builder_post) {
+    $builder = json_decode((string) $post['builder_json'], true);
+    $is_wide_post = is_array($builder) && ($builder['page']['layout'] ?? '') === 'wide';
+}
+
 $article_url = currentPageUrl();
 $image_url = '';
 
@@ -121,6 +129,10 @@ $additional_head = '
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;800;900&family=Source+Serif+4:wght@300;400;500;600&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 ';
+
+if ($is_builder_post) {
+    $additional_head .= '<link rel="stylesheet" href="' . e(versionedAsset('assets/css/post-builder.css')) . '">';
+}
 
 if ($image_url !== '') {
     $additional_head .= '<meta property="og:image" content="' . e($image_url) . '">';
@@ -899,7 +911,7 @@ body.single-blog-post {
 </header>
 
 <div class="article-shell">
-    <div class="article-card">
+    <div class="article-card<?php echo $is_wide_post ? ' is-wide' : ''; ?>">
 
         <div class="floating-share">
             <button type="button" onclick="shareOnSocial('facebook')" title="Share on Facebook">

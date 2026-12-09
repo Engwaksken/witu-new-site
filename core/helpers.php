@@ -169,7 +169,7 @@ function htmlToText($html, $length = null) {
 }
 
 
-function uploadFile($file, $destination_folder, ?array $allowed_extensions = null) {
+function uploadFile($file, $destination_folder, ?array $allowed_extensions = null, ?int $max_bytes = null) {
     if (!is_array($file) || !isset($file['error']) || is_array($file['error'])) {
         return ['success' => false, 'message' => 'Invalid file upload parameters.'];
     }
@@ -200,7 +200,7 @@ function uploadFile($file, $destination_folder, ?array $allowed_extensions = nul
         return ['success' => false, 'message' => 'The uploaded file is empty.'];
     }
 
-    $max_file_size = defined('MAX_FILE_SIZE') ? (int)MAX_FILE_SIZE : (10 * 1024 * 1024);
+    $max_file_size = $max_bytes ?? (defined('MAX_FILE_SIZE') ? (int)MAX_FILE_SIZE : (10 * 1024 * 1024));
     if ($size > $max_file_size) {
         $max_mb = round($max_file_size / 1048576, 2);
         return ['success' => false, 'message' => "File too large. Maximum size: {$max_mb} MB."];

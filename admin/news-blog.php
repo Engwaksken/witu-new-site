@@ -3,6 +3,8 @@ require_once __DIR__ . '/../core/auth.php';
 require_once __DIR__ . '/../core/permissions.php';
 require_once __DIR__ . '/../core/helpers.php';
 require_once __DIR__ . '/includes/admin-enhancements.php';
+require_once __DIR__ . '/includes/blog-media.php';
+requireLogin();
 adminTrackActivity($conn);
 
 
@@ -23,11 +25,22 @@ if (!$has_permission) {
 
 $page_title = 'Manage News & Blog';
 
+// The post builder stores its layout next to the rendered HTML, and builder
+// HTML can outgrow a TEXT column.
+if (!adminColumnExists($conn, 'news_blog', 'builder_json')) {
+    $conn->query("ALTER TABLE news_blog ADD COLUMN builder_json LONGTEXT NULL AFTER content");
+}
+$contentColumn = $conn->query("SHOW COLUMNS FROM news_blog LIKE 'content'");
+$contentType = $contentColumn ? strtolower((string) ($contentColumn->fetch_assoc()['Type'] ?? '')) : '';
+if (in_array($contentType, ['text', 'tinytext', 'mediumtext'], true)) {
+    $conn->query("ALTER TABLE news_blog MODIFY content LONGTEXT NULL");
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
     
     if ($action === 'save') {
-        $id = $_POST['id'] ?? 0;
+        $id = (int) ($_POST['id'] ?? 0);
         $title = clean($conn, $_POST['title']);
         $slug = clean($conn, $_POST['slug']);
         $excerpt = clean($conn, $_POST['excerpt'] ?? '');
@@ -35,7 +48,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $category = clean($conn, $_POST['category'] ?? '');
         $tags = clean($conn, $_POST['tags'] ?? '');
         $status = clean($conn, $_POST['status'] ?? 'published');
-        $published_at = clean($conn, $_POST['published_at'] ?? date('Y-m-d H:i:s'));
+        $published_at = clean($conn, $_POST['published_at'] ?? '');
+        $published_ts = strtotime($published_at);
+        $published_at = date('Y-m-d H:i:s', $published_ts ?: time());
+
+        // Layout from the post builder; only kept if it is valid JSON.
+        $builder_json = (string) ($_POST['builder_json'] ?? '');
+        if ($builder_json !== '' && !is_array(json_decode($builder_json, true))) {
+            $builder_json = '';
+        }
+        $builder_json = $builder_json === '' ? null : $builder_json;
         
         // Auto-generate slug if empty
         if (empty($slug)) {
@@ -56,9 +78,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         
         if ($id > 0) {
             // Update existing post
-            $sql = "UPDATE news_blog SET title = ?, slug = ?, excerpt = ?, content = ?, category = ?, tags = ?, status = ?, published_at = ?";
-            $params = [$title, $slug, $excerpt, $content, $category, $tags, $status, $published_at];
-            $types = "ssssssss";
+            $sql = "UPDATE news_blog SET title = ?, slug = ?, excerpt = ?, content = ?, builder_json = ?, category = ?, tags = ?, status = ?, published_at = ?";
+            $params = [$title, $slug, $excerpt, $content, $builder_json, $category, $tags, $status, $published_at];
+            $types = "sssssssss";
             
             if ($featured_image) {
                 // Delete old image
@@ -86,13 +108,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             setFlashMessage('success', 'Post updated successfully');
         } else {
             // Insert new post
-            $stmt = $conn->prepare("INSERT INTO news_blog (title, slug, excerpt, content, featured_image, author_id, category, tags, status, published_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-            $stmt->bind_param("sssssissss", $title, $slug, $excerpt, $content, $featured_image, $_SESSION['user_id'], $category, $tags, $status, $published_at);
+            $stmt = $conn->prepare("INSERT INTO news_blog (title, slug, excerpt, content, builder_json, featured_image, author_id, category, tags, status, published_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            $stmt->bind_param("ssssssissss", $title, $slug, $excerpt, $content, $builder_json, $featured_image, $_SESSION['user_id'], $category, $tags, $status, $published_at);
             $stmt->execute();
+            $id = (int) $conn->insert_id;
             setFlashMessage('success', 'Post created successfully');
         }
         
-        header("Location: news-blog.php");
+        // Stay in the designer so the admin can keep working on the post.
+        header("Location: news-blog.php" . ($id > 0 && ($_POST['after_save'] ?? '') === 'edit' ? '?edit=' . $id : ''));
         exit();
     }
     
@@ -132,6 +156,11 @@ $categories = [];
 $result = $conn->query("SELECT DISTINCT category FROM news_blog WHERE category IS NOT NULL AND category != '' ORDER BY category");
 while ($row = $result->fetch_assoc()) {
     $categories[] = $row['category'];
+}
+
+if (isset($_GET['new']) || isset($_GET['edit'])) {
+    require __DIR__ . '/includes/news-blog-editor.php';
+    exit();
 }
 
 include 'layout/header.php';
@@ -178,9 +207,9 @@ include 'layout/sidebar.php';
 
 <div class="content-header">
     <h2><i class="fas fa-newspaper" style="color: #3b82f6;"></i> Manage News & Blog</h2>
-    <button class="btn btn-primary" onclick="openCreateModal()">
+    <a class="btn btn-primary" href="news-blog.php?new=1">
         <i class="fas fa-plus"></i> Create Post
-    </button>
+    </a>
 </div>
 
 <?php 
@@ -271,11 +300,11 @@ if ($flash):
                                    title="View Post">
                                     <i class="fas fa-eye"></i>
                                 </a>
-                                <button onclick='editPost(<?php echo json_encode($post); ?>)' 
-                                        class="btn btn-sm btn-primary" 
-                                        title="Edit Post">
+                                <a href="news-blog.php?edit=<?php echo (int) $post['id']; ?>"
+                                   class="btn btn-sm btn-primary"
+                                   title="Edit and design post">
                                     <i class="fas fa-edit"></i>
-                                </button>
+                                </a>
                                 <button onclick="deletePost(<?php echo $post['id']; ?>, '<?php echo addslashes($post['title']); ?>')" 
                                         class="btn btn-sm btn-danger" 
                                         title="Delete Post">
@@ -291,199 +320,7 @@ if ($flash):
     </div>
 </div>
 
-<!-- Post Modal -->
-<div id="postModal" class="modal" style="display: none;">
-    <div class="modal-content" style="max-width: 900px; max-height: 90vh; overflow-y: auto;">
-        <div class="modal-header">
-            <h3 id="modalTitle">
-                <i class="fas fa-newspaper"></i> <span id="modalTitleText">Create Post</span>
-            </h3>
-            <button class="modal-close" onclick="closePostModal()">&times;</button>
-        </div>
-        <form method="POST" enctype="multipart/form-data" id="postForm">
-            <div class="modal-body">
-                <input type="hidden" name="action" value="save">
-                <input type="hidden" name="id" id="postId" value="0">
-                
-                <div class="form-group">
-                    <label>Post Title *</label>
-                    <input type="text" 
-                           name="title" 
-                           id="postTitle" 
-                           required 
-                           placeholder="e.g., Announcing Our New Initiative"
-                           onkeyup="generateSlugFromTitle()">
-                </div>
-                
-                <div class="form-group">
-                    <label>URL Slug</label>
-                    <input type="text" 
-                           name="slug" 
-                           id="postSlug"
-                           placeholder="auto-generated-from-title">
-                    <small>Leave empty to auto-generate. Used in URL: /blog-post.php?slug=<strong>your-slug</strong></small>
-                </div>
-                
-                <div class="form-group">
-                    <label>Excerpt</label>
-                    <textarea name="excerpt" 
-                              id="postExcerpt"
-                              rows="2" 
-                              placeholder="Brief summary for preview cards (optional)"></textarea>
-                    <small>Short description shown in blog listings (recommended: 120-160 characters)</small>
-                </div>
-                
-                <div class="form-group">
-                    <label>Content *</label>
-                    <textarea name="content" 
-                              id="postContent"
-                              rows="12" 
-                              required
-                              placeholder="Write your blog post content here..."></textarea>
-                    <small>Full article content. HTML allowed for formatting.</small>
-                </div>
-                
-                <div class="form-row">
-                    <div class="form-group col-6">
-                        <label>Category</label>
-                        <input type="text" 
-                               name="category" 
-                               id="postCategory"
-                               list="categoryList" 
-                               placeholder="e.g., News, Events, Impact">
-                        <datalist id="categoryList">
-                            <?php foreach ($categories as $cat): ?>
-                                <option value="<?php echo htmlspecialchars($cat); ?>">
-                            <?php endforeach; ?>
-                        </datalist>
-                        <small>Select or type a new category</small>
-                    </div>
-                    <div class="form-group col-6">
-                        <label>Tags</label>
-                        <input type="text" 
-                               name="tags" 
-                               id="postTags"
-                               placeholder="tag1, tag2, tag3">
-                        <small>Comma-separated keywords</small>
-                    </div>
-                </div>
-                
-                <div class="form-group">
-                    <label>Featured Image</label>
-                    <input type="file" 
-                           name="featured_image" 
-                           id="postImage"
-                           accept="image/*">
-                    <small>Recommended size: 1200x630px. Formats: JPG, PNG, WebP</small>
-                </div>
-                
-                <div id="currentImagePreview" style="display: none; margin-bottom: 15px;">
-                    <label>Current Image:</label>
-                    <div style="margin-top: 8px;">
-                        <img id="currentImage" src="" style="max-width: 300px; border-radius: 8px; border: 2px solid #e5e7eb;">
-                    </div>
-                </div>
-                
-                <div class="form-row">
-                    <div class="form-group col-6">
-                        <label>Status</label>
-                        <select name="status" id="postStatus">
-                            <option value="published">Published</option>
-                            <option value="draft">Draft</option>
-                            <option value="archived">Archived</option>
-                        </select>
-                    </div>
-                    <div class="form-group col-6">
-                        <label>Published Date & Time</label>
-                        <input type="datetime-local" 
-                               name="published_at" 
-                               id="postPublishedAt"
-                               value="<?php echo date('Y-m-d\TH:i'); ?>">
-                    </div>
-                </div>
-                
-                <div id="postStats" style="display: none;">
-                    <div class="form-group">
-                        <small style="color: #6b7280; padding: 12px; background: #f9fafb; border-radius: 6px; display: block;">
-                            <strong>Post Stats:</strong> 
-                            <span id="statsContent"></span>
-                        </small>
-                    </div>
-                </div>
-            </div>
-            
-            <div class="modal-footer">
-                <button type="button" class="btn" onclick="closePostModal()">
-                    <i class="fas fa-times"></i> Cancel
-                </button>
-                <button type="submit" class="btn btn-primary">
-                    <i class="fas fa-save"></i> Save Post
-                </button>
-            </div>
-        </form>
-    </div>
-</div>
-
 <script>
-const categories = <?php echo json_encode($categories); ?>;
-
-function openCreateModal() {
-    document.getElementById('modalTitleText').textContent = 'Create Post';
-    document.getElementById('postForm').reset();
-    document.getElementById('postId').value = '0';
-    document.getElementById('postPublishedAt').value = '<?php echo date('Y-m-d\TH:i'); ?>';
-    document.getElementById('currentImagePreview').style.display = 'none';
-    document.getElementById('postStats').style.display = 'none';
-    document.getElementById('postModal').style.display = 'flex';
-}
-
-function editPost(post) {
-    document.getElementById('modalTitleText').textContent = 'Edit Post';
-    document.getElementById('postId').value = post.id;
-    document.getElementById('postTitle').value = post.title;
-    document.getElementById('postSlug').value = post.slug;
-    document.getElementById('postExcerpt').value = post.excerpt || '';
-    document.getElementById('postContent').value = post.content || '';
-    document.getElementById('postCategory').value = post.category || '';
-    document.getElementById('postTags').value = post.tags || '';
-    document.getElementById('postStatus').value = post.status;
-    
-    // Format published date for datetime-local input
-    if (post.published_at) {
-        const date = new Date(post.published_at);
-        const formatted = date.getFullYear() + '-' + 
-            String(date.getMonth() + 1).padStart(2, '0') + '-' + 
-            String(date.getDate()).padStart(2, '0') + 'T' + 
-            String(date.getHours()).padStart(2, '0') + ':' + 
-            String(date.getMinutes()).padStart(2, '0');
-        document.getElementById('postPublishedAt').value = formatted;
-    }
-    
-    // Handle featured image
-    if (post.featured_image) {
-        document.getElementById('currentImage').src = '../uploads/blog/' + post.featured_image;
-        document.getElementById('currentImagePreview').style.display = 'block';
-    } else {
-        document.getElementById('currentImagePreview').style.display = 'none';
-    }
-    
-    // Show post stats
-    const statsContent = `
-        ID: ${post.id} | 
-        Views: ${parseInt(post.view_count).toLocaleString()} | 
-        Created: ${new Date(post.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-    `;
-    document.getElementById('statsContent').textContent = statsContent;
-    document.getElementById('postStats').style.display = 'block';
-    
-    document.getElementById('postModal').style.display = 'flex';
-}
-
-function closePostModal() {
-    document.getElementById('postModal').style.display = 'none';
-    document.getElementById('postForm').reset();
-}
-
 function deletePost(id, title) {
     if (confirm(`Are you sure you want to delete "${title}"?\n\nThis will also delete the featured image and cannot be undone.`)) {
         const form = document.createElement('form');
@@ -496,31 +333,6 @@ function deletePost(id, title) {
         form.submit();
     }
 }
-
-function generateSlugFromTitle() {
-    const title = document.getElementById('postTitle').value;
-    const slug = title
-        .toLowerCase()
-        .replace(/[^\w\s-]/g, '')
-        .replace(/\s+/g, '-')
-        .replace(/--+/g, '-')
-        .trim();
-    document.getElementById('postSlug').placeholder = slug || 'auto-generated-from-title';
-}
-
-// Close modal when clicking outside
-window.onclick = function(event) {
-    if (event.target.id === 'postModal') {
-        closePostModal();
-    }
-}
-
-// Close modal on Escape key
-document.addEventListener('keydown', function(event) {
-    if (event.key === 'Escape') {
-        closePostModal();
-    }
-});
 </script>
 
 <?php include 'layout/footer.php'; ?>
