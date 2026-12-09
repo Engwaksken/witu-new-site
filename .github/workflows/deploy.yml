@@ -1,0 +1,61 @@
+# Uploads the site to the live server over SSH whenever main changes.
+#
+# rsync sends only files that changed. Only files tracked in Git are sent,
+# and nothing on the server is deleted, so server-only files such as
+# config/db.php, uploads/, vendor/ and error_log are never touched.
+#
+# Required repository secrets (Settings > Secrets and variables > Actions):
+#   SSH_HOST         Server host name, e.g. witu.org
+#   SSH_PORT         SSH port (cPanel hosts often use 22 or 21098)
+#   SSH_USER         SSH / cPanel user name
+#   SSH_PRIVATE_KEY  Private key whose public key is authorised on the server
+#   SSH_KNOWN_HOSTS  Output of: ssh-keyscan -p <port> <host>
+#   SSH_TARGET_DIR   Absolute site folder, e.g. /home/<user>/public_html
+
+name: Deploy to live site
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-live
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Set up SSH key
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Upload changed files
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_TARGET_DIR: ${{ secrets.SSH_TARGET_DIR }}
+        run: |
+          rsync -rlz --checksum --itemize-changes \
+            --exclude='.git/' \
+            --exclude='.github/' \
+            --exclude='.gitignore' \
+            --exclude='README.md' \
+            --exclude='FRONTEND-AUDIT.md' \
+            -e "ssh -i ~/.ssh/deploy_key -p ${SSH_PORT:-22} -o StrictHostKeyChecking=yes" \
+            ./ "$SSH_USER@$SSH_HOST:${SSH_TARGET_DIR%/}/"
+
+      - name: Remove SSH key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
