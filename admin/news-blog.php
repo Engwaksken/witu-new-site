@@ -67,12 +67,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         
         $featured_image = '';
-        
-        // Handle featured image upload
-        if (isset($_FILES['featured_image']) && $_FILES['featured_image']['error'] === 0) {
-            $upload_result = uploadFile($_FILES['featured_image'], 'blog');
-            if ($upload_result['success']) {
+        $image_error = '';
+
+        // Handle featured image upload. A failed upload is reported instead of
+        // being dropped silently; the rest of the post is still saved.
+        $image_file = $_FILES['featured_image'] ?? null;
+        if (is_array($image_file) && (int) ($image_file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+            $image_kind = blogMediaKinds()['image'];
+            $upload_result = uploadFile($image_file, 'blog', $image_kind['extensions'], blogMediaLimit('image'));
+            if (!empty($upload_result['success'])) {
                 $featured_image = $upload_result['filename'];
+            } else {
+                $image_error = (string) ($upload_result['message'] ?? 'The image could not be saved.');
             }
         }
         
@@ -105,18 +111,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt->bind_param($types, ...$params);
             $stmt->execute();
             
-            setFlashMessage('success', 'Post updated successfully');
+            $saved_message = 'Post updated successfully';
         } else {
             // Insert new post
             $stmt = $conn->prepare("INSERT INTO news_blog (title, slug, excerpt, content, builder_json, featured_image, author_id, category, tags, status, published_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
             $stmt->bind_param("ssssssissss", $title, $slug, $excerpt, $content, $builder_json, $featured_image, $_SESSION['user_id'], $category, $tags, $status, $published_at);
             $stmt->execute();
             $id = (int) $conn->insert_id;
-            setFlashMessage('success', 'Post created successfully');
+            $saved_message = 'Post created successfully';
+        }
+
+        if ($image_error !== '') {
+            // The flash message is printed as HTML, so escape the upload error.
+            setFlashMessage('error', $saved_message . ', but the featured image was not saved: '
+                . htmlspecialchars($image_error, ENT_QUOTES, 'UTF-8') . ' Choose the image again and save.');
+        } else {
+            setFlashMessage('success', $saved_message);
         }
         
         // Stay in the designer so the admin can keep working on the post.
-        header("Location: news-blog.php" . ($id > 0 && ($_POST['after_save'] ?? '') === 'edit' ? '?edit=' . $id : ''));
+        // After a failed image upload, reopen the post so the image can be chosen again.
+        $stay_in_editor = ($_POST['after_save'] ?? '') === 'edit' || $image_error !== '';
+        header("Location: news-blog.php" . ($id > 0 && $stay_in_editor ? '?edit=' . $id : ''));
         exit();
     }
     

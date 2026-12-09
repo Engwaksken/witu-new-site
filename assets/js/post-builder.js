@@ -46,9 +46,14 @@
         if (url === '') return '';
         if (/^(https?:|mailto:|tel:)/i.test(url)) return url;
         if (/^[/#?.]/.test(url)) return url;
-        // A bare "www.example.org" style address.
-        if (!/^[a-z][a-z0-9+.-]*:/i.test(url)) return 'https://' + url;
-        return '';
+        if (/^[a-z][a-z0-9+.-]*:/i.test(url)) return '';
+        // A bare "www.example.org/..." address: the first part is a host name.
+        if (/^[a-z0-9-]+(\.[a-z0-9-]+)+(?=[/:?#]|$)/i.test(url) && !/\.(jpe?g|png|gif|webp|svg|pdf|mp[34]|webm)$/i.test(url.split(/[/?#]/)[0])) {
+            return 'https://' + url;
+        }
+        // A site path such as "uploads/blog/photo.jpg": make it root-relative so it
+        // points at the same file from the admin editor and the public post.
+        return '/' + url;
     }
 
     function safeColor(value) {
