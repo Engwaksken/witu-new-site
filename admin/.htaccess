@@ -1,5 +1,49 @@
+# =====================================================
+# Admin URL rules
+# A redirected POST arrives as a GET without its body, which breaks form
+# saves and AJAX uploads ("Invalid request method"). So POSTs are served
+# where they are sent and every later rule is skipped, including the root
+# .htaccess rules that "RewriteOptions inherit" can add after these.
+# Only page visits (GET/HEAD) are redirected.
+# =====================================================
+RewriteEngine On
+RewriteBase /admin/
+
+# Form saves and uploads: serve a clean address from its .php file...
+RewriteCond %{REQUEST_METHOD} !^(GET|HEAD)$
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteCond %{REQUEST_FILENAME}.php -f
+RewriteRule ^(.+)$ $1.php [L,QSA]
+
+# ...and never redirect them.
+RewriteCond %{REQUEST_METHOD} !^(GET|HEAD)$
+RewriteRule ^ - [L]
+
+# Page visits: always use https://www.witu.org
+RewriteCond %{HTTPS} !=on [OR]
+RewriteCond %{HTTP_HOST} !^www\.witu\.org$ [NC]
+RewriteRule ^ https://www.witu.org%{REQUEST_URI} [R=301,L]
+
+# Page visits: remove .php from the address (admin/index.php stays as it is)
+RewriteCond %{THE_REQUEST} \s/+(admin/.+?)\.php(?:[\s?]|/) [NC]
+RewriteCond %1 !/index$ [NC]
+RewriteRule ^ /%1 [R=301,L,NE]
+
+# Page visits: remove a trailing slash
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^(.+)/$ /admin/$1 [R=301,L]
+
+# Page visits: serve a clean address from its .php file (news-blog -> news-blog.php)
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteCond %{REQUEST_FILENAME}.php -f
+RewriteRule ^(.+)$ $1.php [L,QSA]
+
+# =====================================================
 # Admin pages hold private data: never store them in any cache, including
 # the back/forward cache.
+# =====================================================
 <IfModule mod_headers.c>
 <FilesMatch "\.php$">
 Header set Cache-Control "private, no-cache, no-store, must-revalidate"
