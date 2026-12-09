@@ -28,7 +28,10 @@ if ($editPost && !empty($editPost['builder_json'])) {
 $pbConfig = [
     'builder' => $builder,
     'legacyHtml' => $builder === null ? (string) ($editPost['content'] ?? '') : '',
-    'uploadUrl' => 'ajax/blog-media-upload.php',
+    // Apache redirects ".php" URLs to clean ones, and a redirected upload arrives
+    // as a GET without its file. PHP's built-in server has no rewrites, so it
+    // needs the real file name.
+    'uploadUrl' => PHP_SAPI === 'cli-server' ? 'ajax/blog-media-upload.php' : 'ajax/blog-media-upload',
     'csrf' => generateCSRFToken(),
     'media' => blogMediaClientConfig(),
 ];
