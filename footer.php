@@ -87,6 +87,25 @@
                     <li><a href="partner.php">Partner With Us</a></li>
                     <li><a href="hire-graduate.php">Hire Graduate</a></li>
                 </ul>
+
+                <?php
+                // Settings are saved through clean(), which HTML-encodes "&" in the URL.
+                $playStoreUrl = html_entity_decode(trim(getSetting($conn, 'app_playstore_url')), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                if ($playStoreUrl !== '' && preg_match('#^https?://#i', $playStoreUrl) && filter_var($playStoreUrl, FILTER_VALIDATE_URL)):
+                ?>
+                    <div class="footer-app">
+                        <h4>Elevate Her 360 App</h4>
+                        <p>Programme participants: download the app to follow your learning journey.</p>
+                        <a class="footer-app-btn"
+                           href="<?php echo htmlspecialchars($playStoreUrl, ENT_QUOTES); ?>"
+                           target="_blank"
+                           rel="noopener noreferrer"
+                           aria-label="Get the Elevate Her 360 app on Google Play">
+                            <i class="fa-brands fa-google-play" aria-hidden="true"></i>
+                            <span><small>Get it on</small><strong>Google Play</strong></span>
+                        </a>
+                    </div>
+                <?php endif; ?>
             </div>
 
             <!-- Contact Info -->

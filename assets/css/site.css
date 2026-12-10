@@ -1940,6 +1940,56 @@ ul   { list-style: none; }
   line-height: 1;
 }
 
+/* Mobile app download (Google Play) */
+.site-footer .footer-app {
+  margin-top: 22px;
+}
+
+.site-footer .footer-app p {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.site-footer .footer-app-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px 8px 12px;
+  border: 1px solid rgba(255,255,255,.35);
+  border-radius: 10px;
+  background: #000;
+  color: #fff !important;
+  text-decoration: none !important;
+  line-height: 1.15;
+  transition: border-color .22s ease, transform .22s ease;
+}
+
+.site-footer .footer-app-btn:hover,
+.site-footer .footer-app-btn:focus-visible {
+  border-color: var(--footer-secondary-color);
+  transform: translateY(-2px);
+}
+
+.site-footer .footer-app-btn i {
+  font-size: 22px;
+  color: #fff !important;
+}
+
+.site-footer .footer-app-btn small {
+  display: block;
+  font-size: 10px;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  opacity: .8;
+}
+
+.site-footer .footer-app-btn strong {
+  display: block;
+  font-size: 16px;
+  font-weight: 700;
+}
+
 .footer-bottom {
   text-align: center;
   padding-top: 28px;
@@ -2765,6 +2815,7 @@ ul   { list-style: none; }
 .pg-hero-inner {
   position: relative;
   z-index: 2;
+  width: 100%;            /* flex child: without this it shrinks to the text and centres */
   padding: 100px 20px 90px;
 }
 
@@ -3199,8 +3250,8 @@ ul   { list-style: none; }
 .pd-hero-inner {
   position: relative;
   z-index: 2;
+  width: 100%;            /* flex child: keep the text on the container's left edge */
   padding: 90px 20px 72px;
-  max-width: 860px;
 }
 
 /* icon bubble */
@@ -3248,6 +3299,7 @@ ul   { list-style: none; }
   font-weight: 900;
   line-height: 1.1;
   color: #fff;
+  max-width: 860px;
   margin-bottom: 16px;
   opacity: 0;
   animation: fadeUp .75s var(--ease) .25s forwards;

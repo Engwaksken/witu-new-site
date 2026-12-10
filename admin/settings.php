@@ -45,6 +45,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
+// Settings the site reads that older databases may not have yet. Each one is
+// added once, empty, so admins can fill it in on this page.
+$default_settings = [
+    'app_playstore_url' => ['type' => 'url', 'group' => 'app'],
+];
+foreach ($default_settings as $key => $def) {
+    $stmt = $conn->prepare("SELECT id FROM site_settings WHERE setting_key = ?");
+    $stmt->bind_param("s", $key);
+    $stmt->execute();
+    $missing = $stmt->get_result()->num_rows === 0;
+    $stmt->close();
+    if (!$missing) continue;
+
+    try {
+        $stmt = $conn->prepare("INSERT INTO site_settings (setting_key, setting_value, setting_type, setting_group) VALUES (?, '', ?, ?)");
+    } catch (Throwable $e) {
+        $stmt = false;
+    }
+    if ($stmt) {
+        $stmt->bind_param("sss", $key, $def['type'], $def['group']);
+    } else {
+        // Table without type/group columns: store the key alone.
+        $stmt = $conn->prepare("INSERT INTO site_settings (setting_key, setting_value) VALUES (?, '')");
+        $stmt->bind_param("s", $key);
+    }
+    $stmt->execute();
+    $stmt->close();
+}
+
 // Get all settings grouped
 $settings_by_group = [];
 $result = $conn->query("SELECT * FROM site_settings ORDER BY setting_group, setting_key");
@@ -67,7 +96,14 @@ $group_info = [
     'email' => ['icon' => '<i class="fas fa-envelope"></i>', 'title' => 'Email Configuration'],
     'features' => ['icon' => '<i class="fas fa-tools"></i>', 'title' => 'Features'],
     'analytics' => ['icon' => '<i class="fas fa-chart-line"></i>', 'title' => 'Analytics'],
-    'seo' => ['icon' => '<i class="fas fa-search"></i>', 'title' => 'SEO Settings']
+    'seo' => ['icon' => '<i class="fas fa-search"></i>', 'title' => 'SEO Settings'],
+    'app' => ['icon' => '<i class="fab fa-google-play"></i>', 'title' => 'Mobile App']
+];
+
+// Help text shown under particular settings
+$setting_help = [
+    'app_playstore_url' => 'Google Play link for the Elevate Her 360 app, e.g. https://play.google.com/store/apps/details?id=... '
+                         . 'When set, a "Get it on Google Play" button appears in the site footer. Leave empty to hide it.',
 ];
 
 include 'layout/header.php';
@@ -201,6 +237,9 @@ if ($flash):
                                 <?php
                                 endswitch;
                                 ?>
+                                <?php if (!empty($setting_help[$setting['setting_key']])): ?>
+                                    <small style="display:block; margin-top:6px; color:#6b7280;"><?php echo htmlspecialchars($setting_help[$setting['setting_key']]); ?></small>
+                                <?php endif; ?>
                             </div>
                         <?php endforeach; ?>
                     </div>
