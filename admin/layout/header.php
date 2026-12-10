@@ -7,9 +7,11 @@ if (!function_exists('siteLogoUrl')) {
 }
 $current_user = getCurrentUser($conn);
 $admin_site_name = getSetting($conn, 'site_name', '') ?: SITE_NAME;
-$admin_favicon   = getSetting($conn, 'site_favicon', '');
-$admin_favicon   = $admin_favicon === '' ? '../assets/img/favicon.png'
-    : (preg_match('#^(https?:)?//|^/#i', $admin_favicon) ? $admin_favicon : '../' . $admin_favicon);
+$admin_user_name = trim((string)($current_user['name'] ?? ''));
+$admin_initials  = '';
+foreach (array_slice(preg_split('/\s+/', $admin_user_name, -1, PREG_SPLIT_NO_EMPTY), 0, 2) as $part) {
+    $admin_initials .= mb_strtoupper(mb_substr($part, 0, 1));
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -17,9 +19,13 @@ $admin_favicon   = $admin_favicon === '' ? '../assets/img/favicon.png'
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo htmlspecialchars($page_title); ?> - <?php echo htmlspecialchars($admin_site_name); ?></title>
-    <link rel="icon" href="<?php echo htmlspecialchars($admin_favicon); ?>">
+    <?php echo appearanceFaviconTag($conn, '../'); ?>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="../<?php echo htmlspecialchars(versionedAsset('assets/css/admin.css')); ?>">
+    <link rel="stylesheet" href="../<?php echo htmlspecialchars(versionedAsset('assets/css/admin-theme.css')); ?>">
     <script>
     // Apply the saved desktop sidebar state before first paint so it doesn't flash.
     try {
@@ -45,7 +51,10 @@ $admin_favicon   = $admin_favicon === '' ? '../assets/img/favicon.png'
                 <a href="../index.php" target="_blank" rel="noopener" class="btn btn-sm header-view-site" title="View site">
                     <i class="fas fa-arrow-up-right-from-square"></i><span>View Site</span>
                 </a>
-                <span class="user-name">Welcome, <?php echo htmlspecialchars($current_user['name'] ?? ''); ?></span>
+                <span class="admin-user" title="<?php echo htmlspecialchars($admin_user_name); ?>">
+                    <span class="admin-user-avatar" aria-hidden="true"><?php echo htmlspecialchars($admin_initials !== '' ? $admin_initials : 'A'); ?></span>
+                    <span class="user-name"><?php echo htmlspecialchars($admin_user_name); ?></span>
+                </span>
                 <a href="logout.php" class="btn btn-sm" title="Logout">
                     <i class="fas fa-right-from-bracket"></i><span class="btn-label">Logout</span>
                 </a>

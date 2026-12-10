@@ -27,6 +27,7 @@ if (!defined('UPLOAD_PATH')) {
 }
 
 require_once __DIR__ . '/image.php';
+require_once __DIR__ . '/appearance.php';
 
 /**
  * Local CSS/JS URL with a modification-time version. .htaccess caches these

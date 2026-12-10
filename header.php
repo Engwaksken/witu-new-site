@@ -78,9 +78,7 @@ function isActiveContains(string $needle, string $path): string {
   <meta name="twitter:title" content="<?= htmlspecialchars($page_title) ?>">
   <meta name="twitter:description" content="<?= htmlspecialchars($meta_description) ?>">
 
-  <?php if (!empty($site_favicon)): ?>
-    <link rel="icon" type="image/x-icon" href="<?= htmlspecialchars($site_favicon) ?>">
-  <?php endif; ?>
+  <?= appearanceFaviconTag($conn) ?>
 
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" media="print" onload="this.media='all'">
@@ -100,6 +98,7 @@ function isActiveContains(string $needle, string $path): string {
   <link rel="stylesheet" href="<?= htmlspecialchars(versionedAsset('assets/css/frontend-refinements.css')) ?>">
   <link rel="stylesheet" href="<?= htmlspecialchars(versionedAsset('assets/css/accessibility.css')) ?>">
   <link rel="stylesheet" href="<?= htmlspecialchars(versionedAsset('assets/css/responsive.css')) ?>">
+<?= appearanceHeadTags($conn) ?>
 </head>
 
 <body class="<?= htmlspecialchars($body_class) ?>">
