@@ -70,17 +70,21 @@ include 'header.php';
 
 
 $heroImg = !empty($donate['featured_image']) ? 'uploads/donate/' . $donate['featured_image'] : '';
-$heroStyle = $heroImg
-  ? "background-image:linear-gradient(135deg, rgba(253,101,1,.75) 0%, rgba(253,101,1,.35) 100%), url('".htmlspecialchars($heroImg, ENT_QUOTES)."'); background-size:cover; background-position:center;"
-  : "background:linear-gradient(135deg,#fd6501 0%, #fd6501a8 100%);";
 ?>
 
 <!-- HERO -->
-<section class="donate-hero" style="<?php echo $heroStyle; ?>">
-  <div class="container">
+<section class="pg-hero">
+  <?php if ($heroImg): ?>
+    <div class="pg-hero-bg" style="background-image:url('<?php echo htmlspecialchars($heroImg, ENT_QUOTES); ?>');" aria-hidden="true"></div>
+  <?php endif; ?>
+  <div class="pg-hero-slash" aria-hidden="true"></div>
+  <div class="pg-hero-grain" aria-hidden="true"></div>
+
+  <div class="container pg-hero-inner">
+    <span class="pg-eyebrow">Get Involved</span>
     <h1><?php echo htmlspecialchars($donate['page_title'] ?? 'Support Our Cause'); ?></h1>
     <?php if (!empty(trim($donate['page_subtitle'] ?? ''))): ?>
-      <p><?php echo nl2br(htmlspecialchars($donate['page_subtitle'])); ?></p>
+      <p class="pg-hero-sub"><?php echo nl2br(htmlspecialchars($donate['page_subtitle'])); ?></p>
     <?php endif; ?>
   </div>
 </section>
